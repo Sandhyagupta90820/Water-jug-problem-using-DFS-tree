@@ -1,0 +1,105 @@
+import matplotlib.pyplot as plt
+import networkx as nx
+
+# Jug capacities
+capacity_a = 5
+capacity_b = 3
+goal_a = 4
+goal_b = None
+
+# States we want to block/remove
+blocked_states = {(4, 3), (0, 2), (2, 0)}
+
+# Rule-based transitions
+def get_next_states(state):
+    a, b = state
+    states = []
+    # Fill A
+    states.append(((capacity_a, b), "Fill A"))
+    # Fill B
+    states.append(((a, capacity_b), "Fill B"))
+    # Empty A
+    states.append(((0, b), "Empty A"))
+    # Empty B
+    states.append(((a, 0), "Empty B"))
+    # Pour A → B
+    pour = min(a, capacity_b - b)
+    states.append(((a - pour, b + pour), "Pour A→B"))
+    # Pour B → A
+    pour = min(b, capacity_a - a)
+    states.append(((a + pour, b - pour), "Pour B→A"))
+    return states
+
+# DFS search to find path
+visited = []
+def is_goal(state):
+    a, b = state
+    return a == goal_a and (goal_b is None or b == goal_b)
+
+def dfs(state, path):
+    if state in visited or state in blocked_states:
+        return None
+    visited.append(state)
+    if is_goal(state):
+        return path + [state]
+    for next_state, _ in get_next_states(state):
+        if next_state not in blocked_states:
+            result = dfs(next_state, path + [state])
+            if result is not None:
+                return result
+    return None
+
+start_state = (0, 0)
+solution_path = dfs(start_state, [])
+
+# Build DFS tree graph
+G = nx.DiGraph()
+edges = []
+visited_tree = set()
+
+def build_tree(state):
+    if state in visited_tree or state in blocked_states:
+        return
+    visited_tree.add(state)
+    for next_state, action in get_next_states(state):
+        if next_state not in blocked_states:
+            edges.append((state, next_state, action))
+            build_tree(next_state)
+
+build_tree(start_state)
+G.add_edges_from([(u, v, {"label": lbl}) for u, v, lbl in edges])
+
+# --- Use hierarchical layout instead of spring_layout ---
+try:
+    from networkx.drawing.nx_agraph import graphviz_layout
+    pos = graphviz_layout(G, prog="dot")  # root at top
+except ImportError:
+    pos = nx.spring_layout(G, seed=42)  # fallback
+
+plt.figure(figsize=(12, 8))
+
+# Draw nodes
+nx.draw_networkx_nodes(G, pos, node_size=800, node_color="lightyellow", edgecolors="black")
+# Draw labels
+nx.draw_networkx_labels(G, pos, font_size=9)
+
+# Color solution path
+solution_edges = set(zip(solution_path, solution_path[1:]))
+default_edges = [(u, v) for u, v in G.edges() if (u, v) not in solution_edges]
+solution_path_edges_data = [(u, v, d) for u, v, d in G.edges(data=True) if (u, v) in solution_edges]
+
+# Draw non-solution edges first
+nx.draw_networkx_edges(G, pos, edgelist=default_edges, edge_color="lightgray", arrows=True)
+# Draw solution edges on top
+nx.draw_networkx_edges(G, pos, edgelist=[(u, v) for u, v, _ in solution_path_edges_data],
+                       edge_color="#E75480", arrows=True, width=2.0)
+
+# Draw edge labels (rules)
+edge_labels = {(u, v): d["label"] for u, v, d in G.edges(data=True)}
+nx.draw_networkx_edge_labels(G, pos, edge_labels=edge_labels, font_size=8)
+
+plt.axis("off")
+plt.title("DFS Tree - Water Jug Problem (5L & 3L)", fontsize=14)
+plt.show()
+
+print("Solution Path:", solution_path)
